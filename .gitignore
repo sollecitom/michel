@@ -1,0 +1,7 @@
+# Runtime state — recreated each run; never committed.
+.michel_state/
+
+# Gradle
+.gradle/
+build/
+.nwave
