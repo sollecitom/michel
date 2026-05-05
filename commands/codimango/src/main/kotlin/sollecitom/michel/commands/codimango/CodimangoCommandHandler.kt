@@ -9,6 +9,7 @@ import sollecitom.michel.core.EventEmitter
 import sollecitom.michel.core.HandlerResult
 import sollecitom.michel.core.ParseResult
 import sollecitom.michel.core.TypedCommandHandler
+import sollecitom.michel.core.process.PerKeyLock
 import sollecitom.michel.core.process.ProcessRegistry
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -29,6 +30,7 @@ class CodimangoCommandHandler(
     private val parser: CodimangoCommandParser = CodimangoCommandParser(),
     private val argvBuilder: CodimangoArgvBuilder = CodimangoArgvBuilder(),
     private val aggregateParser: AggregateParser = AggregateParser(),
+    private val perTaskLocks: PerKeyLock<String> = PerKeyLock(),
     private val runDirDetectTimeoutMs: Long = CodimangoEvents.DEFAULT_RUN_DIR_DETECT_TIMEOUT_MS,
     private val hardTimeoutMs: Long = CodimangoEvents.DEFAULT_HARD_TIMEOUT_MS,
     private val trialPollIntervalMs: Long = CodimangoEvents.DEFAULT_TRIAL_POLL_INTERVAL_MS,
@@ -52,6 +54,22 @@ class CodimangoCommandHandler(
             put(CodimangoEvents.FIELD_ARGV, buildJsonArray { redactedArgv.forEach { add(it) } })
         }
 
+        // Serialize same-task spawns. Two `codimango bench run` invocations against the same
+        // task within the same wall-clock second pick the same `jobs/<timestamp>/` directory
+        // and corrupt each other's run state. Different tasks proceed in parallel via the
+        // namespace executor pool; only the same task is serialized. Lock acquisition is
+        // interruptible so control/cancel still works while waiting.
+        return perTaskLocks.withLock(payload.task) {
+            runOneTrial(payload, command, emitter, real)
+        }
+    }
+
+    private fun runOneTrial(
+        payload: CodimangoInvocation,
+        command: Command,
+        emitter: EventEmitter,
+        real: CodimangoArgvBuilder.Result,
+    ): HandlerResult {
         // Per-command run-dir detector — bound to this command's root.
         val runDirDetector = RunDirDetector(File(payload.root, "jobs"))
         val previousJobs = runDirDetector.snapshot()

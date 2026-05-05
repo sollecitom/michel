@@ -9,6 +9,7 @@ import sollecitom.michel.core.EventEmitter
 import sollecitom.michel.core.HandlerResult
 import sollecitom.michel.core.ParseResult
 import sollecitom.michel.core.TypedCommandHandler
+import sollecitom.michel.core.process.PerKeyLock
 import sollecitom.michel.core.process.ProcessRegistry
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -30,6 +31,7 @@ class HarborCommandHandler(
     private val parser: HarborCommandParser = HarborCommandParser(),
     private val argvBuilder: HarborArgvBuilder = HarborArgvBuilder(File(DEFAULT_FORCE_BUILD_CONFIG_PATH)),
     private val aggregateParser: AggregateParser = AggregateParser(),
+    private val perTaskLocks: PerKeyLock<String> = PerKeyLock(),
     private val runDirDetectTimeoutMs: Long = HarborEvents.DEFAULT_RUN_DIR_DETECT_TIMEOUT_MS,
     private val hardTimeoutMs: Long = HarborEvents.DEFAULT_HARD_TIMEOUT_MS,
     private val trialPollIntervalMs: Long = HarborEvents.DEFAULT_TRIAL_POLL_INTERVAL_MS,
@@ -46,6 +48,21 @@ class HarborCommandHandler(
             put(HarborEvents.FIELD_ARGV, buildJsonArray { argv.forEach { add(it) } })
         }
 
+        // Serialize same-task spawns. Two harbor invocations against the same task within the
+        // same wall-clock second pick the same `jobs/<timestamp>/` directory and corrupt each
+        // other's run state. Different tasks proceed in parallel; only the same task is
+        // serialized. Lock acquisition is interruptible so control/cancel still works.
+        return perTaskLocks.withLock(payload.task) {
+            runOneTrial(payload, command, emitter, argv)
+        }
+    }
+
+    private fun runOneTrial(
+        payload: HarborInvocation,
+        command: Command,
+        emitter: EventEmitter,
+        argv: List<String>,
+    ): HandlerResult {
         // Per-command run-dir detector — bound to this command's root.
         val runDirDetector = RunDirDetector(File(payload.root, "jobs"))
         val previousJobs = runDirDetector.snapshot()
