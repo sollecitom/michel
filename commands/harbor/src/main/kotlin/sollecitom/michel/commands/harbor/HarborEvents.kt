@@ -1,7 +1,8 @@
 package sollecitom.michel.commands.harbor
 
 internal object HarborEvents {
-    const val TYPE = "harbor"
+    const val NAMESPACE = "harbor"
+    const val TYPE = "$NAMESPACE/run"
 
     const val RUN_STARTING = "$TYPE.run_starting"
     const val RUN_STARTED = "$TYPE.run_started"

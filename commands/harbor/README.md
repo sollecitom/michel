@@ -39,7 +39,7 @@ Each invocation is self-contained: the `root` field on the command tells harbor 
 The headline number is `metrics[0].mean` from the `harbor.run_completed` event:
 
 ```bash
-echo '{"id":"verify","type":"harbor","root":"/path","task":"foo","k":10,"n":10}' \
+echo '{"id":"verify","type":"harbor/run","root":"/path","task":"foo","k":10,"n":10}' \
     >> .michel_state/input
 
 # Wait for completion (~minutes):

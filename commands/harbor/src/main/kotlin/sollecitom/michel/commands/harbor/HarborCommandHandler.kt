@@ -9,6 +9,7 @@ import sollecitom.michel.core.EventEmitter
 import sollecitom.michel.core.HandlerResult
 import sollecitom.michel.core.ParseResult
 import sollecitom.michel.core.TypedCommandHandler
+import sollecitom.michel.core.process.ProcessRegistry
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -25,6 +26,7 @@ import java.util.concurrent.TimeUnit
  * Payload fields and event names: see [HarborEvents].
  */
 class HarborCommandHandler(
+    private val processRegistry: ProcessRegistry = ProcessRegistry(),
     private val parser: HarborCommandParser = HarborCommandParser(),
     private val argvBuilder: HarborArgvBuilder = HarborArgvBuilder(File(DEFAULT_FORCE_BUILD_CONFIG_PATH)),
     private val aggregateParser: AggregateParser = AggregateParser(),
@@ -53,37 +55,42 @@ class HarborCommandHandler(
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start()
-        val started = System.currentTimeMillis()
+        processRegistry.register(proc)
+        try {
+            val started = System.currentTimeMillis()
 
-        val runDir = runDirDetector.waitForNewDir(
-            previous = previousJobs,
-            timeoutMs = runDirDetectTimeoutMs,
-            isProcessAlive = { proc.isAlive },
-        )
-        if (runDir == null) {
-            handleEarlyExit(command.id, emitter, proc)
-            return HandlerResult.Continue
-        }
-
-        emitter.emit(command.id, HarborEvents.RUN_STARTED) {
-            put(HarborEvents.FIELD_PID, proc.pid())
-            put(HarborEvents.FIELD_RUN_DIR, "jobs/${runDir.name}")
-        }
-
-        pollUntilCompletion(command.id, emitter, runDir, payload.k, started, proc)
-        ensureExited(command.id, emitter, proc)
-
-        val durationSec = (System.currentTimeMillis() - started) / 1000
-        emitter.emit(command.id, HarborEvents.RUN_COMPLETED) {
-            put(HarborEvents.FIELD_DURATION_SEC, durationSec)
-            put(
-                HarborEvents.FIELD_HARBOR_EXIT,
-                if (proc.isAlive) "alive" else proc.exitValue().toString(),
+            val runDir = runDirDetector.waitForNewDir(
+                previous = previousJobs,
+                timeoutMs = runDirDetectTimeoutMs,
+                isProcessAlive = { proc.isAlive },
             )
-            aggregateParser.appendTo(this, runDir, payload.root)
-        }
+            if (runDir == null) {
+                handleEarlyExit(command.id, emitter, proc)
+                return HandlerResult.Continue
+            }
 
-        return HandlerResult.Continue
+            emitter.emit(command.id, HarborEvents.RUN_STARTED) {
+                put(HarborEvents.FIELD_PID, proc.pid())
+                put(HarborEvents.FIELD_RUN_DIR, "jobs/${runDir.name}")
+            }
+
+            pollUntilCompletion(command.id, emitter, runDir, payload.k, started, proc)
+            ensureExited(command.id, emitter, proc)
+
+            val durationSec = (System.currentTimeMillis() - started) / 1000
+            emitter.emit(command.id, HarborEvents.RUN_COMPLETED) {
+                put(HarborEvents.FIELD_DURATION_SEC, durationSec)
+                put(
+                    HarborEvents.FIELD_HARBOR_EXIT,
+                    if (proc.isAlive) "alive" else proc.exitValue().toString(),
+                )
+                aggregateParser.appendTo(this, runDir, payload.root)
+            }
+
+            return HandlerResult.Continue
+        } finally {
+            processRegistry.unregister(proc)
+        }
     }
 
     private fun handleEarlyExit(commandId: String, emitter: EventEmitter, proc: Process) {

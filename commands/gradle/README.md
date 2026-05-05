@@ -1,4 +1,4 @@
-# `gradle` command
+# `gradle/run` command
 
 Runs `./gradlew <args>` (or any Gradle wrapper binary) in a working directory specified by the command. Each invocation is self-contained — the handler holds no global "project root" or implicit cwd.
 
@@ -28,7 +28,7 @@ Runs `./gradlew <args>` (or any Gradle wrapper binary) in a working directory sp
 ## Example
 
 ```bash
-echo '{"id":"build","type":"gradle","cwd":"/Users/me/myproject","args":["test"]}' \
+echo '{"id":"build","type":"gradle/run","cwd":"/Users/me/myproject","args":["test"]}' \
     >> .michel_state/input
 
 # wait for the matching gradle.completed event, then read its exit_code:

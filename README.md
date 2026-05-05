@@ -33,9 +33,9 @@ Subsequent runs:
 Drive it from another terminal (or from an LLM tool):
 
 ```bash
-echo '{"id":"hb-1","type":"noop"}' >> .michel_state/input
+echo '{"id":"hb-1","type":"noop/ack"}' >> .michel_state/input
 tail -f .michel_state/output       # watch for the matching `noop.ack` event
-echo '{"type":"shutdown"}' >> .michel_state/input   # stop cleanly
+echo '{"type":"shutdown/now"}' >> .michel_state/input   # stop cleanly
 ```
 
 ## State files
@@ -69,12 +69,15 @@ Each command type is a self-contained module under `commands/`. See its README f
 
 | Command | Module | Purpose |
 |---|---|---|
-| [`noop`](commands/noop/README.md)         | `commands:noop`     | Heartbeat. Echoes the command. |
-| [`shutdown`](commands/shutdown/README.md) | `commands:shutdown` | Stops Michel cleanly. |
-| [`gradle`](commands/gradle/README.md)     | `commands:gradle`   | Invokes a Gradle wrapper in any directory. |
-| [`just`](commands/just/README.md)         | `commands:just`     | Invokes the [`just`](https://github.com/casey/just) task runner. |
-| [`harbor`](commands/harbor/README.md)     | `commands:harbor`   | Invokes the `harbor` CLI to run benchmark trials. |
-| [`codimango`](commands/codimango/README.md) | `commands:codimango` | Invokes the `codimango` CLI to run benchmark trials. |
+| [`noop/ack`](commands/noop/README.md)             | `commands:noop`           | Heartbeat. Echoes the command. |
+| [`shutdown/now`](commands/shutdown/README.md)     | `commands:shutdown`       | Stops Michel cleanly. |
+| [`gradle/run`](commands/gradle/README.md)         | `commands:gradle`         | Invokes a Gradle wrapper in any directory. |
+| [`just/run`](commands/just/README.md)             | `commands:just`           | Invokes the [`just`](https://github.com/casey/just) task runner. |
+| [`harbor/run`](commands/harbor/README.md)         | `commands:harbor`         | Invokes the `harbor` CLI to run benchmark trials. |
+| [`codimango/run`](commands/codimango/README.md)   | `commands:codimango`      | Invokes the `codimango` CLI to run benchmark trials locally. |
+| [`codimango_cloud/*`](commands/codimango_cloud/README.md) | `commands:codimango_cloud` | Drives Codimango cloud validation (`create_task`, `push`, `watch`, `verdict`, `run`). |
+
+**Type-string convention:** every command type follows `<namespace>/<operation>`. Single-handler modules use a single op name (`harbor/run`, `codimango/run`, `noop/ack`, `shutdown/now`); multi-op modules expose several ops under the same namespace (see [`commands/codimango_cloud`](commands/codimango_cloud/README.md)).
 
 Adding more is one new module + one line in `app/Main.kt` (see "Adding a new command type" below).
 

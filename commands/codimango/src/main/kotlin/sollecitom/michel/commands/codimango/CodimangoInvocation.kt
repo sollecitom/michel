@@ -27,6 +27,15 @@ data class CodimangoInvocation(
     val environmentType: String,
     val agentKwargs: Map<String, String>,
     val env: Map<String, String>,
+    /**
+     * Names of env vars Michel should resolve from its own process env at exec time and
+     * forward into the codimango/container env via `-e NAME=VALUE`. The **values** are never
+     * in the command payload, the input log, or any event — only the names appear, and the
+     * values are emitted in the run_starting argv as `<redacted>`.
+     *
+     * Use this for secrets (API keys, tokens) instead of [env].
+     */
+    val envPassthrough: List<String>,
     val mounts: List<String>,
 )
 
@@ -95,6 +104,7 @@ class CodimangoCommandParser(
         val metacodeVersion = raw.str(CodimangoEvents.FIELD_METACODE_VERSION)
         val agentKwargs = parseStringMap(raw.obj(CodimangoEvents.FIELD_AGENT_KWARGS))
         val env = parseStringMap(raw.obj(CodimangoEvents.FIELD_ENV))
+        val envPassthrough = parseStringList(raw[CodimangoEvents.FIELD_ENV_PASSTHROUGH] as? JsonArray)
         val mounts = parseStringList(raw[CodimangoEvents.FIELD_MOUNTS] as? JsonArray)
 
         return ParseResult.Valid(
@@ -110,6 +120,7 @@ class CodimangoCommandParser(
                 environmentType = environmentType,
                 agentKwargs = agentKwargs,
                 env = env,
+                envPassthrough = envPassthrough,
                 mounts = mounts,
             ),
         )
@@ -133,10 +144,19 @@ class CodimangoCommandParser(
  *
  * `k` is always emitted explicitly (even at the default 1) so the spawned argv is
  * self-documenting and matches what users would type by hand.
+ *
+ * Env vars from [CodimangoInvocation.envPassthrough] are resolved from the host process env
+ * at build time via [envResolver]. Pass `redacted = true` when building argv for logging —
+ * passthrough values become `<redacted>` so secrets don't leak into event payloads.
  */
-class CodimangoArgvBuilder {
+class CodimangoArgvBuilder(
+    private val envResolver: (String) -> String? = System::getenv,
+) {
 
-    fun build(invocation: CodimangoInvocation): List<String> {
+    /** Result of [build]: the argv list plus any errors that arose resolving passthrough env. */
+    data class Result(val argv: List<String>, val missingEnv: List<String>)
+
+    fun build(invocation: CodimangoInvocation, redacted: Boolean = false): Result {
         val argv = mutableListOf(
             "codimango", "bench", "run",
             "-p", invocation.task,
@@ -154,9 +174,37 @@ class CodimangoArgvBuilder {
         for ((key, value) in invocation.env) {
             argv += listOf("-e", "$key=$value")
         }
+        val missing = mutableListOf<String>()
+        // Implicit passthrough: silently forward canonical Avocado auth vars if their host
+        // source is set. The map indirection lets us rename (e.g. metacode-in-container reads
+        // LLAMA_API_KEY but we source the value from the host's OPENAI_API_KEY).
+        // De-dupe against explicit env_passthrough so the same container var isn't emitted twice.
+        val explicitNames = invocation.envPassthrough.toSet()
+        for ((containerName, hostName) in CodimangoEvents.IMPLICIT_PASSTHROUGH) {
+            if (containerName in explicitNames) continue
+            val value = if (redacted) {
+                // Only redact if the source actually exists — otherwise skip entirely.
+                if (envResolver(hostName) == null) continue else CodimangoEvents.REDACTED
+            } else {
+                envResolver(hostName) ?: continue
+            }
+            argv += listOf("-e", "$containerName=$value")
+        }
+        for (name in invocation.envPassthrough) {
+            if (redacted) {
+                argv += listOf("-e", "$name=${CodimangoEvents.REDACTED}")
+                continue
+            }
+            val value = envResolver(name)
+            if (value == null) {
+                missing += name
+                continue
+            }
+            argv += listOf("-e", "$name=$value")
+        }
         for (mount in invocation.mounts) {
             argv += listOf("--mount", mount)
         }
-        return argv
+        return Result(argv = argv, missingEnv = missing)
     }
 }

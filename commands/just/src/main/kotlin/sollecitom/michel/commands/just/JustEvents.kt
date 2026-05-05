@@ -1,7 +1,8 @@
 package sollecitom.michel.commands.just
 
 internal object JustEvents {
-    const val TYPE = "just"
+    const val NAMESPACE = "just"
+    const val TYPE = "$NAMESPACE/run"
 
     const val STARTING = "$TYPE.starting"
     const val STARTED = "$TYPE.started"

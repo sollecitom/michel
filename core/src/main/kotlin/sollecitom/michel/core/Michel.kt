@@ -4,7 +4,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import sollecitom.michel.core.process.ProcessRegistry
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The main loop. Polls [reader] for new input lines, dispatches each to the matching handler
@@ -27,30 +30,40 @@ class Michel(
     private val cursor: Cursor,
     private val emitter: EventEmitter,
     private val registry: CommandRegistry,
+    private val processRegistry: ProcessRegistry = ProcessRegistry(),
     private val pollIntervalMs: Long = 5_000L,
+    private val shutdownGracePeriodMs: Long = ProcessRegistry.DEFAULT_GRACE_PERIOD_MS,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile private var running = true
+    private val goodbyeSaid = AtomicBoolean(false)
 
     fun run() {
         emitStartup()
         installShutdownHook()
 
-        while (running) {
-            val newLines = reader.pollNew()
-            for (line in newLines) {
-                cursor.write(line.lineNumber + 1)  // advance BEFORE handling
-                if (line.raw.isBlank()) continue
-                processLine(line)
-                if (!running) return
+        try {
+            while (running) {
+                val newLines = reader.pollNew()
+                for (line in newLines) {
+                    cursor.write(line.lineNumber + 1)  // advance BEFORE handling
+                    if (line.raw.isBlank()) continue
+                    processLine(line)
+                    if (!running) return
+                }
+                try {
+                    Thread.sleep(pollIntervalMs)
+                } catch (_: InterruptedException) {
+                    running = false
+                }
             }
-            try {
-                Thread.sleep(pollIntervalMs)
-            } catch (_: InterruptedException) {
-                running = false
-            }
+        } finally {
+            // Normal exit (shutdown command or running=false set elsewhere). Children spawned
+            // by handlers get a graceful SIGTERM → wait → SIGKILL. The JVM shutdown hook below
+            // covers the SIGINT/SIGTERM (CTRL+C) path.
+            terminateChildrenAndSayGoodbye("normal exit")
         }
     }
 
@@ -107,18 +120,63 @@ class Michel(
     private fun emitStartup() {
         emitter.emit("", "michel.started") {
             put("pid", ProcessHandle.current().pid())
-            put("allowed_types", buildJsonArray { registry.allowedTypes.sorted().forEach { add(it) } })
+            put("allowed_types", buildAllowedTypesByNamespace())
+        }
+    }
+
+    /**
+     * Group registered command types by their `<namespace>/<operation>` prefix so the
+     * `allowed_types` field reads as `{noop:["ack"], codimango_cloud:["push","watch",...]}`
+     * instead of a flat list with the namespace repeated on every entry.
+     *
+     * Types without a `/` (legacy / single-token) appear as `{<type>: []}`.
+     */
+    private fun buildAllowedTypesByNamespace() = buildJsonObject {
+        val grouped = registry.allowedTypes.groupBy(
+            keySelector = { it.substringBefore('/', missingDelimiterValue = it) },
+            valueTransform = { it.substringAfter('/', missingDelimiterValue = "") },
+        )
+        for ((namespace, ops) in grouped.toSortedMap()) {
+            put(namespace, buildJsonArray {
+                ops.filter { it.isNotEmpty() }.sorted().forEach { add(it) }
+            })
         }
     }
 
     private fun installShutdownHook() {
         Runtime.getRuntime().addShutdownHook(Thread {
+            running = false  // wake the main loop if it's polling
             try {
-                emitter.emit("", "michel.stopping") { put("reason", "JVM shutdown hook") }
+                terminateChildrenAndSayGoodbye("JVM shutdown hook")
             } catch (_: Throwable) {
-                // best-effort
+                // best-effort — shutdown hooks must not throw
             }
         })
+    }
+
+    /**
+     * Idempotent goodbye + child cleanup. Both `run()`'s finally block and the JVM shutdown
+     * hook call this; the first call wins (terminates children, emits goodbye, prints to
+     * stderr), subsequent calls return immediately.
+     */
+    private fun terminateChildrenAndSayGoodbye(reason: String) {
+        if (!goodbyeSaid.compareAndSet(false, true)) return
+        val terminated = processRegistry.terminateAll(shutdownGracePeriodMs)
+        // Visible goodbye on the controlling terminal — handy when the user CTRL+C's
+        // interactively and doesn't want to grep the JSONL log. Flush explicitly because
+        // System.err is buffered when stderr isn't a TTY (gradle wrapper, pipes), and the
+        // JVM may exit before an auto-flush would happen.
+        runCatching {
+            System.err.println("[michel] goodbye ($reason; children_terminated=$terminated)")
+            System.err.flush()
+        }
+        runCatching {
+            emitter.emit("", "michel.stopping") {
+                put("reason", reason)
+                put("message", "goodbye")
+                put("children_terminated", terminated)
+            }
+        }
     }
 }
 

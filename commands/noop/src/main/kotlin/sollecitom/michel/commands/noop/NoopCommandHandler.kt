@@ -9,7 +9,7 @@ import sollecitom.michel.core.ParseResult
 import sollecitom.michel.core.TypedCommandHandler
 
 /**
- * Acknowledges the command and returns. Useful as a heartbeat: append `{"id":"x","type":"noop"}`
+ * Acknowledges the command and returns. Useful as a heartbeat: append `{"id":"x","type":"noop/ack"}`
  * to the input log and confirm Michel is alive when the matching `noop.ack` event appears in the
  * output log.
  *
@@ -33,7 +33,8 @@ class NoopCommandHandler : TypedCommandHandler<NoopPayload>() {
 data class NoopPayload(val echo: JsonObject)
 
 internal object NoopEvents {
-    const val TYPE = "noop"
+    const val NAMESPACE = "noop"
+    const val TYPE = "$NAMESPACE/ack"
     const val ACK = "$TYPE.ack"
     const val FIELD_ECHO = "echo"
 }

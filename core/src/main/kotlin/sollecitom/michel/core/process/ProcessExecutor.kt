@@ -44,7 +44,9 @@ data class ProcessOutcome(
  * captured under a lock that's also acquired on snapshot, so the result is consistent even if
  * the reader is mid-write at timeout.
  */
-class ProcessExecutor {
+class ProcessExecutor(
+    private val processRegistry: ProcessRegistry = ProcessRegistry(),
+) {
 
     fun execute(spec: ProcessSpec): ProcessOutcome {
         val started = System.currentTimeMillis()
@@ -52,33 +54,38 @@ class ProcessExecutor {
             .directory(spec.workingDir)
             .redirectErrorStream(spec.redirectErrorStream)
             .start()
-        spec.onPidAvailable(proc.pid())
+        processRegistry.register(proc)
+        try {
+            spec.onPidAvailable(proc.pid())
 
-        val tail = ArrayDeque<String>()
-        val readerThread = Thread {
-            proc.inputStream.bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    synchronized(tail) {
-                        tail.addLast(line)
-                        while (tail.size > spec.tailLines) tail.removeFirst()
+            val tail = ArrayDeque<String>()
+            val readerThread = Thread {
+                proc.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        synchronized(tail) {
+                            tail.addLast(line)
+                            while (tail.size > spec.tailLines) tail.removeFirst()
+                        }
                     }
                 }
+            }.apply { isDaemon = true; start() }
+
+            val finishedInTime = proc.waitFor(spec.timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finishedInTime) {
+                proc.destroyForcibly()
+                proc.waitFor(30, TimeUnit.SECONDS)
             }
-        }.apply { isDaemon = true; start() }
+            readerThread.join(5_000)
 
-        val finishedInTime = proc.waitFor(spec.timeoutMs, TimeUnit.MILLISECONDS)
-        if (!finishedInTime) {
-            proc.destroyForcibly()
-            proc.waitFor(30, TimeUnit.SECONDS)
+            val tailSnapshot = synchronized(tail) { tail.toList() }
+            return ProcessOutcome(
+                exitCode = if (finishedInTime) proc.exitValue() else null,
+                timedOut = !finishedInTime,
+                durationMs = System.currentTimeMillis() - started,
+                tail = tailSnapshot,
+            )
+        } finally {
+            processRegistry.unregister(proc)
         }
-        readerThread.join(5_000)
-
-        val tailSnapshot = synchronized(tail) { tail.toList() }
-        return ProcessOutcome(
-            exitCode = if (finishedInTime) proc.exitValue() else null,
-            timedOut = !finishedInTime,
-            durationMs = System.currentTimeMillis() - started,
-            tail = tailSnapshot,
-        )
     }
 }

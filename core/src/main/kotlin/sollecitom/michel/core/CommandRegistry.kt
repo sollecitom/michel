@@ -34,6 +34,33 @@ class CommandRegistry private constructor(
             handlers[handler.type] = handler
         }
 
+        /**
+         * Register every handler exposed by [module] in one shot. Modules are how a single
+         * Gradle module can contribute a namespace of related commands (e.g. `codimango_cloud`
+         * with sub-types `codimango_cloud/push`, `codimango_cloud/watch`, etc.) without each
+         * one needing its own line in `Main.kt`.
+         */
+        fun register(module: CommandModule): Builder = apply {
+            module.handlers.forEach(::register)
+        }
+
         fun build(): CommandRegistry = CommandRegistry(handlers.toMap())
     }
+}
+
+/**
+ * A grouping of related [CommandHandler]s exposed by a single Gradle module. Lets a module
+ * contribute a namespace of commands (`<namespace>/<operation>`) without polluting `Main.kt`
+ * with one registration line per operation.
+ *
+ * Type strings are still free-form on the wire — the `<namespace>/<operation>` convention is
+ * just a documentation aid for users reading the allowlist. The registry doesn't parse it.
+ */
+interface CommandModule {
+
+    /** The shared prefix of every handler's type — purely for documentation/discovery. */
+    val namespace: String
+
+    /** All command handlers this module contributes. */
+    val handlers: List<CommandHandler>
 }

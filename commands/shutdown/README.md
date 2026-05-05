@@ -1,4 +1,4 @@
-# `shutdown` command
+# `shutdown/now` command
 
 Stops the Michel main loop cleanly. The only built-in handler that returns `HandlerResult.Stop`.
 
@@ -9,8 +9,8 @@ Use this when you want to take Michel down without sending a signal — handy fo
 No fields required.
 
 ```jsonc
-{ "type": "shutdown" }                  // id optional
-{ "id": "stop-x", "type": "shutdown" }  // with id (so you can confirm in the output log)
+{ "type": "shutdown/now" }                  // id optional
+{ "id": "stop-x", "type": "shutdown/now" }  // with id (so you can confirm in the output log)
 ```
 
 ## Events
@@ -24,6 +24,6 @@ After this event, Michel exits the run loop. Any in-flight handler invocation co
 ## Example
 
 ```bash
-echo '{"type":"shutdown"}' >> .michel_state/input
+echo '{"type":"shutdown/now"}' >> .michel_state/input
 # Michel exits within ~5 sec; run ./start.sh again to restart from a fresh cursor position.
 ```

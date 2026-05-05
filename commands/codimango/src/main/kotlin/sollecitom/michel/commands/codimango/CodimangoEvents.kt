@@ -1,7 +1,8 @@
 package sollecitom.michel.commands.codimango
 
 internal object CodimangoEvents {
-    const val TYPE = "codimango"
+    const val NAMESPACE = "codimango"
+    const val TYPE = "$NAMESPACE/run"
 
     const val RUN_STARTING = "$TYPE.run_starting"
     const val RUN_STARTED = "$TYPE.run_started"
@@ -21,7 +22,10 @@ internal object CodimangoEvents {
     const val FIELD_ENVIRONMENT_TYPE = "environment_type"
     const val FIELD_AGENT_KWARGS = "agent_kwargs"
     const val FIELD_ENV = "env"
+    const val FIELD_ENV_PASSTHROUGH = "env_passthrough"
     const val FIELD_MOUNTS = "mounts"
+
+    const val REDACTED = "<redacted>"
 
     const val FIELD_PID = "pid"
     const val FIELD_RUN_DIR = "run_dir"
@@ -43,4 +47,27 @@ internal object CodimangoEvents {
 
     val ALLOWED_AGENTS: Set<String> = setOf("oracle", "claude-code", "codex", "opencode", "metacode")
     val ALLOWED_ENVIRONMENT_TYPES: Set<String> = setOf("docker", "daytona")
+
+    /**
+     * Env vars Michel always forwards into the container if their source is set in the host
+     * process env, without needing to be listed in the payload's [FIELD_ENV_PASSTHROUGH].
+     *
+     * Map shape: `<container var name>` -> `<host env var to read the value from>`. This
+     * indirection lets us rename — e.g. metacode-in-container reads `LLAMA_API_KEY` (per the
+     * workplace fix `-e LLAMA_API_KEY=$OPENAI_API_KEY`), but we want to source the value from
+     * the host's standard `OPENAI_API_KEY`.
+     *
+     * Defaults are the canonical Avocado auth set:
+     *  - `OPENAI_API_KEY`   <- `OPENAI_API_KEY`  (for any agent that reads the original name)
+     *  - `LLAMA_API_KEY`    <- `OPENAI_API_KEY`  (for metacode-in-container — the working fix)
+     *  - `OPENAI_API_BASE`  <- `OPENAI_API_BASE` (so requests land on `api.llama.com/compat/v1/`)
+     *
+     * Harmless for non-metacode agents — they ignore unread vars. Missing host vars are
+     * silently skipped (unlike explicit [FIELD_ENV_PASSTHROUGH], which errors).
+     */
+    val IMPLICIT_PASSTHROUGH: Map<String, String> = mapOf(
+        "OPENAI_API_KEY" to "OPENAI_API_KEY",
+        "LLAMA_API_KEY" to "OPENAI_API_KEY",
+        "OPENAI_API_BASE" to "OPENAI_API_BASE",
+    )
 }

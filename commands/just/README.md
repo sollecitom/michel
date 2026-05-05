@@ -1,4 +1,4 @@
-# `just` command
+# `just/run` command
 
 Runs the [`just`](https://github.com/casey/just) task runner in a working directory specified by the command. Each invocation is self-contained.
 
@@ -30,7 +30,7 @@ The `just` binary is resolved via `$PATH` plus a few common locations (`/opt/hom
 ## Example
 
 ```bash
-echo '{"id":"build","type":"just","cwd":"/Users/me/proj","args":["test"]}' \
+echo '{"id":"build","type":"just/run","cwd":"/Users/me/proj","args":["test"]}' \
     >> .michel_state/input
 
 # wait for the matching just.completed event:

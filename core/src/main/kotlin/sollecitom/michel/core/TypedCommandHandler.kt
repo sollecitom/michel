@@ -18,10 +18,15 @@ import kotlinx.serialization.json.put
 abstract class TypedCommandHandler<Payload : Any> : CommandHandler {
 
     /** Parse the raw payload. Don't throw — return [ParseResult.Invalid] on validation failure. */
-    protected abstract fun parse(raw: JsonObject): ParseResult<Payload>
+    abstract fun parse(raw: JsonObject): ParseResult<Payload>
 
-    /** Execute the validated payload. Emit progress events via [emitter]. */
-    protected abstract fun execute(payload: Payload, command: Command, emitter: EventEmitter): HandlerResult
+    /**
+     * Execute the validated payload. Emit progress events via [emitter].
+     *
+     * Public so orchestrator handlers (e.g. `codimango_cloud/run`) can invoke sub-step handlers
+     * directly with already-parsed typed payloads, without round-tripping through JSON.
+     */
+    abstract fun execute(payload: Payload, command: Command, emitter: EventEmitter): HandlerResult
 
     final override fun handle(command: Command, emitter: EventEmitter): HandlerResult =
         when (val result = parse(command.raw)) {

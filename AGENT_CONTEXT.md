@@ -34,12 +34,13 @@ You **cannot extend the allow-list at runtime** — that would defeat the securi
 
 Each registered command has its own README documenting its payload fields, events, and behaviour notes:
 
-- [`noop`](commands/noop/README.md) — heartbeat / liveness probe
-- [`shutdown`](commands/shutdown/README.md) — stop Michel cleanly
-- [`gradle`](commands/gradle/README.md) — invoke a Gradle wrapper
-- [`just`](commands/just/README.md) — invoke the `just` task runner
-- [`harbor`](commands/harbor/README.md) — invoke the `harbor` CLI
-- [`codimango`](commands/codimango/README.md) — invoke the `codimango` CLI
+- [`noop/ack`](commands/noop/README.md) — heartbeat / liveness probe
+- [`shutdown/now`](commands/shutdown/README.md) — stop Michel cleanly
+- [`gradle/run`](commands/gradle/README.md) — invoke a Gradle wrapper
+- [`just/run`](commands/just/README.md) — invoke the `just` task runner
+- [`harbor/run`](commands/harbor/README.md) — invoke the `harbor` CLI
+- [`codimango/run`](commands/codimango/README.md) — invoke the `codimango` CLI locally
+- [`codimango_cloud/{create_task, push, watch, verdict, run}`](commands/codimango_cloud/README.md) — drive Codimango cloud validation
 
 ## Lifecycle events emitted by the loop
 

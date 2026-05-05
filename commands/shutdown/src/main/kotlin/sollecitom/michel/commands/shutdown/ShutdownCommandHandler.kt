@@ -13,7 +13,7 @@ import sollecitom.michel.core.TypedCommandHandler
  *
  * Use this from automation that wants to take Michel down without sending a signal:
  *
- *     echo '{"type":"shutdown"}' >> michel_input.jsonl
+ *     echo '{"type":"shutdown/now"}' >> michel_input.jsonl
  *
  * After receiving this command, Michel emits `michel.stopping` and exits the run loop. Any
  * in-flight handler invocation completes first (handlers are run synchronously today).
@@ -33,7 +33,8 @@ class ShutdownCommandHandler : TypedCommandHandler<Unit>() {
 }
 
 internal object ShutdownEvents {
-    const val TYPE = "shutdown"
+    const val NAMESPACE = "shutdown"
+    const val TYPE = "$NAMESPACE/now"
     const val STOPPING = "michel.stopping"
     const val FIELD_REASON = "reason"
     const val REASON_COMMAND = "shutdown command"

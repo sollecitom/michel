@@ -25,11 +25,17 @@ Each invocation is self-contained: the `root` field on the command tells codiman
   "env": {                                // optional; passed as -e KEY=VALUE
     "FOO": "bar"
   },
+  "env_passthrough": [                    // optional; names of env vars Michel reads from
+    "OPENAI_API_KEY",                     //  its own process env at exec time and forwards
+    "LLAMA_API_KEY"                       //  via -e NAME=VALUE. Values NEVER appear in the
+  ],                                      //  payload, input log, or run_starting argv
   "mounts": [                             // optional; passed as --mount STRING
     "/host:/container:ro"
   ]
 }
 ```
+
+**Use `env_passthrough` for secrets** (API keys, tokens). The values come from Michel's own process env — start Michel from a shell where those vars are exported. The `run_starting` event shows passthrough values as `<redacted>`. If a passthrough var isn't set when the command executes, Michel emits a `codimango.error` event listing the missing names and skips the spawn.
 
 **No `n` field.** Codimango has no `--n-concurrent` flag — trials run sequentially within one invocation. For parallelism, queue multiple `codimango` commands (Michel processes them sequentially; for true parallelism run multiple Michel processes or fall back to invoking codimango directly in separate shells).
 
@@ -49,7 +55,7 @@ Each invocation is self-contained: the `root` field on the command tells codiman
 The headline number is `metrics[0].mean` from the `codimango.run_completed` event:
 
 ```bash
-echo '{"id":"verify","type":"codimango","root":"/path","task":"foo","k":5,"agent":"metacode","model":"meta/avocado_dvsc_tester"}' \
+echo '{"id":"verify","type":"codimango/run","root":"/path","task":"foo","k":5,"agent":"metacode","model":"meta/avocado_dvsc_tester"}' \
     >> .michel_state/input
 
 # Wait for completion (~minutes per trial; Avocado is slower than Sonnet/Opus):

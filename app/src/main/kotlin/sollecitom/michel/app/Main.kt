@@ -1,8 +1,9 @@
 package sollecitom.michel.app
 
-import sollecitom.michel.commands.codimango.CodimangoCommandHandler
+import sollecitom.michel.commands.codimango.CodimangoModule
+import sollecitom.michel.commands.codimango_cloud.CodimangoCloudModule
 import sollecitom.michel.commands.gradle.GradleCommandHandler
-import sollecitom.michel.commands.harbor.HarborCommandHandler
+import sollecitom.michel.commands.harbor.HarborModule
 import sollecitom.michel.commands.just.JustCommandHandler
 import sollecitom.michel.commands.noop.NoopCommandHandler
 import sollecitom.michel.commands.shutdown.ShutdownCommandHandler
@@ -12,6 +13,7 @@ import sollecitom.michel.core.InputReader
 import sollecitom.michel.core.JsonlEventEmitter
 import sollecitom.michel.core.Michel
 import sollecitom.michel.core.process.ProcessExecutor
+import sollecitom.michel.core.process.ProcessRegistry
 import java.io.File
 
 /**
@@ -48,14 +50,19 @@ fun main() {
     val cursor = Cursor(config.cursorFile)
     val reader = InputReader(config.inputFile, cursor)
 
+    // Shared registry of in-flight child processes — used by the shutdown path to
+    // SIGTERM/SIGKILL anything still running on CTRL+C or a `shutdown` command.
+    val processRegistry = ProcessRegistry()
+
     // One shared ProcessExecutor across all process-spawning handlers (lightweight DI).
-    val processExecutor = ProcessExecutor()
+    val processExecutor = ProcessExecutor(processRegistry = processRegistry)
 
     val registry = CommandRegistry.Builder()
         .register(NoopCommandHandler())
         .register(ShutdownCommandHandler())
-        .register(HarborCommandHandler())
-        .register(CodimangoCommandHandler())
+        .register(HarborModule(processRegistry = processRegistry))
+        .register(CodimangoModule(processRegistry = processRegistry))
+        .register(CodimangoCloudModule(executor = processExecutor))
         .register(GradleCommandHandler(executor = processExecutor))
         .register(JustCommandHandler(executor = processExecutor))
         .build()
@@ -63,7 +70,7 @@ fun main() {
     System.err.println(
         "[michel] starting workdir=${config.workDir.absolutePath} state=${config.stateDir.absolutePath}",
     )
-    Michel(reader, cursor, emitter, registry).run()
+    Michel(reader, cursor, emitter, registry, processRegistry).run()
 }
 
 private fun ensureExists(file: File) {

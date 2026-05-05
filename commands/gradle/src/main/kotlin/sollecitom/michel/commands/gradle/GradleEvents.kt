@@ -2,7 +2,8 @@ package sollecitom.michel.commands.gradle
 
 /** Constants for the gradle command — payload field names, event names, defaults. */
 internal object GradleEvents {
-    const val TYPE = "gradle"
+    const val NAMESPACE = "gradle"
+    const val TYPE = "$NAMESPACE/run"
 
     const val STARTING = "$TYPE.starting"
     const val STARTED = "$TYPE.started"

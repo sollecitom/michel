@@ -43,6 +43,7 @@ class CodimangoCommandParserTests {
                "metacode_version":"LATEST","environment_type":"daytona",
                "agent_kwargs":{"max_tokens":"8192"},
                "env":{"FOO":"bar"},
+               "env_passthrough":["OPENAI_API_KEY","LLAMA_API_KEY"],
                "mounts":["/host:/container:ro"]}""",
         ).jsonObject
 
@@ -57,6 +58,7 @@ class CodimangoCommandParserTests {
         assertThat(payload.environmentType).isEqualTo("daytona")
         assertThat(payload.agentKwargs).isEqualTo(mapOf("max_tokens" to "8192"))
         assertThat(payload.env).isEqualTo(mapOf("FOO" to "bar"))
+        assertThat(payload.envPassthrough).isEqualTo(listOf("OPENAI_API_KEY", "LLAMA_API_KEY"))
         assertThat(payload.mounts).isEqualTo(listOf("/host:/container:ro"))
     }
 
