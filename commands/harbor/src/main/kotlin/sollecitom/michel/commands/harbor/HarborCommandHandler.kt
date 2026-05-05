@@ -89,6 +89,9 @@ class HarborCommandHandler(
 
             return HandlerResult.Continue
         } finally {
+            // Cooperates with control/cancel — kill the harbor subprocess if anything in the
+            // poll loop threw (e.g. InterruptedException), so it doesn't outlive the handler.
+            if (proc.isAlive) proc.destroyForcibly()
             processRegistry.unregister(proc)
         }
     }

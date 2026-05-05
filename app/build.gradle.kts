@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":commands:harbor"))
     implementation(project(":commands:codimango"))
     implementation(project(":commands:codimango_cloud"))
+    implementation(project(":commands:control"))
     implementation(project(":commands:gradle"))
     implementation(project(":commands:just"))
 }

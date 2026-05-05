@@ -63,6 +63,10 @@ class CodimangoCommandHandler(
             .start()
         processRegistry.register(proc)
         try {
+            // Belt-and-suspenders: if anything below throws (e.g. InterruptedException from
+            // control/cancel propagating through Thread.sleep in pollUntilCompletion), make
+            // sure the codimango subprocess is killed before we leave the try block.
+            // Cooperates with control/cancel — see commands/control/README.md.
             val started = System.currentTimeMillis()
 
             val runDir = runDirDetector.waitForNewDir(
@@ -95,6 +99,7 @@ class CodimangoCommandHandler(
 
             return HandlerResult.Continue
         } finally {
+            if (proc.isAlive) proc.destroyForcibly()
             processRegistry.unregister(proc)
         }
     }
