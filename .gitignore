@@ -5,3 +5,7 @@
 .gradle/
 build/
 .nwave
+
+# IDE / tooling caches (local, machine-specific)
+.idea/
+.kotlin/

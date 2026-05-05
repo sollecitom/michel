@@ -74,6 +74,7 @@ Each command type is a self-contained module under `commands/`. See its README f
 | [`gradle`](commands/gradle/README.md)     | `commands:gradle`   | Invokes a Gradle wrapper in any directory. |
 | [`just`](commands/just/README.md)         | `commands:just`     | Invokes the [`just`](https://github.com/casey/just) task runner. |
 | [`harbor`](commands/harbor/README.md)     | `commands:harbor`   | Invokes the `harbor` CLI to run benchmark trials. |
+| [`codimango`](commands/codimango/README.md) | `commands:codimango` | Invokes the `codimango` CLI to run benchmark trials. |
 
 Adding more is one new module + one line in `app/Main.kt` (see "Adding a new command type" below).
 
