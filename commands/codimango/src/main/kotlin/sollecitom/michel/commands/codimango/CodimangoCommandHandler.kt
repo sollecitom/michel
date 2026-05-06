@@ -9,7 +9,6 @@ import sollecitom.michel.core.EventEmitter
 import sollecitom.michel.core.HandlerResult
 import sollecitom.michel.core.ParseResult
 import sollecitom.michel.core.TypedCommandHandler
-import sollecitom.michel.core.process.PerKeyLock
 import sollecitom.michel.core.process.ProcessRegistry
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -30,7 +29,7 @@ class CodimangoCommandHandler(
     private val parser: CodimangoCommandParser = CodimangoCommandParser(),
     private val argvBuilder: CodimangoArgvBuilder = CodimangoArgvBuilder(),
     private val aggregateParser: AggregateParser = AggregateParser(),
-    private val perTaskLocks: PerKeyLock<String> = PerKeyLock(),
+    private val spawnGate: SpawnGate = SpawnGate.GLOBAL,
     private val runDirDetectTimeoutMs: Long = CodimangoEvents.DEFAULT_RUN_DIR_DETECT_TIMEOUT_MS,
     private val hardTimeoutMs: Long = CodimangoEvents.DEFAULT_HARD_TIMEOUT_MS,
     private val trialPollIntervalMs: Long = CodimangoEvents.DEFAULT_TRIAL_POLL_INTERVAL_MS,
@@ -54,14 +53,7 @@ class CodimangoCommandHandler(
             put(CodimangoEvents.FIELD_ARGV, buildJsonArray { redactedArgv.forEach { add(it) } })
         }
 
-        // Serialize same-task spawns. Two `codimango bench run` invocations against the same
-        // task within the same wall-clock second pick the same `jobs/<timestamp>/` directory
-        // and corrupt each other's run state. Different tasks proceed in parallel via the
-        // namespace executor pool; only the same task is serialized. Lock acquisition is
-        // interruptible so control/cancel still works while waiting.
-        return perTaskLocks.withLock(payload.task) {
-            runOneTrial(payload, command, emitter, real)
-        }
+        return runOneTrial(payload, command, emitter, real)
     }
 
     private fun runOneTrial(
@@ -70,28 +62,34 @@ class CodimangoCommandHandler(
         emitter: EventEmitter,
         real: CodimangoArgvBuilder.Result,
     ): HandlerResult {
-        // Per-command run-dir detector — bound to this command's root.
         val runDirDetector = RunDirDetector(File(payload.root, "jobs"))
-        val previousJobs = runDirDetector.snapshot()
 
-        val proc = ProcessBuilder(real.argv)
-            .directory(payload.root)
-            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
-        processRegistry.register(proc)
-        try {
-            // Belt-and-suspenders: if anything below throws (e.g. InterruptedException from
-            // control/cancel propagating through Thread.sleep in pollUntilCompletion), make
-            // sure the codimango subprocess is killed before we leave the try block.
-            // Cooperates with control/cancel — see commands/control/README.md.
-            val started = System.currentTimeMillis()
-
-            val runDir = runDirDetector.waitForNewDir(
+        // The lock spans snapshot + spawn + first-dir-detection. codimango computes its run-dir
+        // timestamp ~5 sec after process start (subprocess + Daytona/Docker prep), so two spawns
+        // 1 sec apart can still collide on the same `jobs/<timestamp>/` dir. Holding the lock
+        // until this handler's dir appears on disk guarantees the next handler's snapshot includes
+        // it, and the next codimango's startup latency pushes its dir into a later second.
+        val acquired = spawnGate.withLock {
+            val previousJobs = runDirDetector.snapshot()
+            val p = ProcessBuilder(real.argv)
+                .directory(payload.root)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+            processRegistry.register(p)
+            val startedAt = System.currentTimeMillis()
+            val dir = runDirDetector.waitForNewDir(
                 previous = previousJobs,
                 timeoutMs = runDirDetectTimeoutMs,
-                isProcessAlive = { proc.isAlive },
+                isProcessAlive = { p.isAlive },
             )
+            Triple(p, startedAt, dir)
+        }
+        val proc = acquired.first
+        val started = acquired.second
+        val runDir = acquired.third
+
+        try {
             if (runDir == null) {
                 handleEarlyExit(command.id, emitter, proc)
                 return HandlerResult.Continue
