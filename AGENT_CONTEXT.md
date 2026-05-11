@@ -39,7 +39,8 @@ Each registered command has its own README documenting its payload fields, event
 - [`gradle/run`](commands/gradle/README.md) — invoke a Gradle wrapper
 - [`just/run`](commands/just/README.md) — invoke the `just` task runner
 - [`harbor/run`](commands/harbor/README.md) — invoke the `harbor` CLI
-- [`codimango/run`](commands/codimango/README.md) — invoke the `codimango` CLI locally
+- [`codimango/run`](commands/codimango/README.md) — invoke the `codimango` CLI locally to run a benchmark trial
+- [`codimango/ai-review`](commands/codimango/README.md#codimangoai-review) — run the cloud AI review skill locally on a task before pushing (avoids the macOS sandbox-exec nesting denial that hits when invoking ai-review directly from a Claude Code session)
 - [`codimango_cloud/{create_task, push, watch, verdict, run}`](commands/codimango_cloud/README.md) — drive Codimango cloud validation
 
 ## Lifecycle events emitted by the loop

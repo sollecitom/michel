@@ -86,7 +86,7 @@ fun main() {
         .register(ShutdownCommandHandler())
         .register(ControlModule(inFlightRegistry = inFlightRegistry))
         .register(HarborModule(processRegistry = processRegistry))
-        .register(CodimangoModule(processRegistry = processRegistry))
+        .register(CodimangoModule(processRegistry = processRegistry, executor = processExecutor))
         .register(CodimangoCloudModule(executor = processExecutor))
         .register(GradleCommandHandler(executor = processExecutor))
         .register(JustCommandHandler(executor = processExecutor))

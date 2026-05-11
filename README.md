@@ -74,10 +74,10 @@ Each command type is a self-contained module under `commands/`. See its README f
 | [`gradle/run`](commands/gradle/README.md)         | `commands:gradle`         | Invokes a Gradle wrapper in any directory. |
 | [`just/run`](commands/just/README.md)             | `commands:just`           | Invokes the [`just`](https://github.com/casey/just) task runner. |
 | [`harbor/run`](commands/harbor/README.md)         | `commands:harbor`         | Invokes the `harbor` CLI to run benchmark trials. |
-| [`codimango/run`](commands/codimango/README.md)   | `commands:codimango`      | Invokes the `codimango` CLI to run benchmark trials locally. |
+| [`codimango/{run, ai-review}`](commands/codimango/README.md) | `commands:codimango`      | Invokes the `codimango` CLI to run benchmark trials locally (`run`) or to preflight a task with the cloud AI reviewer (`ai-review`). |
 | [`codimango_cloud/*`](commands/codimango_cloud/README.md) | `commands:codimango_cloud` | Drives Codimango cloud validation (`create_task`, `push`, `watch`, `verdict`, `run`). |
 
-**Type-string convention:** every command type follows `<namespace>/<operation>`. Single-handler modules use a single op name (`harbor/run`, `codimango/run`, `noop/ack`, `shutdown/now`); multi-op modules expose several ops under the same namespace (see [`commands/codimango_cloud`](commands/codimango_cloud/README.md)).
+**Type-string convention:** every command type follows `<namespace>/<operation>`. Single-handler modules use a single op name (`harbor/run`, `noop/ack`, `shutdown/now`); multi-op modules expose several ops under the same namespace (see [`commands/codimango`](commands/codimango/README.md), [`commands/codimango_cloud`](commands/codimango_cloud/README.md)).
 
 Adding more is one new module + one line in `app/Main.kt` (see "Adding a new command type" below).
 
