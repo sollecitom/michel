@@ -1,5 +1,6 @@
 # Runtime state — recreated each run; never committed.
 .michel_state/
+jobs/
 
 # Gradle
 .gradle/
